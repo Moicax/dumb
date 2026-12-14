@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="dumb">
+<meta name="theme-color" content="#000000">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<title>dumb</title>
+<style>
+:root{--bg:#000;--fg:#e8e8e8;--dim:#6b6b6b;--line:#222;--panel:#0b0b0b}
+html.light{--bg:#f2f2f0;--fg:#111;--dim:#8a8a8a;--line:#dcdcdc;--panel:#fff}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;background:var(--bg);color:var(--fg);font-family:-apple-system,"SF Pro Text",system-ui,sans-serif}
+body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;overflow:hidden;
+  padding:calc(env(safe-area-inset-top) + 48px) 32px calc(env(safe-area-inset-bottom) + 28px);
+  display:flex;flex-direction:column}
+input{-webkit-user-select:text;user-select:text;font:inherit}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+
+#time{font-size:78px;font-weight:200;letter-spacing:-2px;line-height:1;font-variant-numeric:tabular-nums;touch-action:manipulation}
+#date{color:var(--dim);font-size:17px;margin-top:10px}
+#list{list-style:none;margin:auto 0;padding:32px 0}
+#list button{display:block;width:100%;text-align:left;font-size:30px;font-weight:300;padding:9px 0}
+#list button:active{color:var(--dim)}
+#hint{color:var(--dim);font-size:13px;text-align:center;min-height:16px}
+
+.sheet{position:fixed;inset:0;background:var(--bg);display:none;flex-direction:column;
+  padding:calc(env(safe-area-inset-top) + 20px) 24px calc(env(safe-area-inset-bottom) + 20px)}
+.sheet.open{display:flex}
+.bar{display:flex;justify-content:space-between;align-items:center;margin-bottom:18px;font-size:17px}
+.bar .t{color:var(--dim)}
+
+/* discador */
+#num{font-size:40px;font-weight:200;text-align:center;min-height:56px;letter-spacing:1px;margin:auto 0 24px;word-break:break-all}
+#pad{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;max-width:320px;width:100%;margin:0 auto}
+#pad button{aspect-ratio:1.5;font-size:30px;font-weight:300;border:1px solid var(--line);border-radius:14px}
+#pad button:active{background:var(--line)}
+.row3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;max-width:320px;width:100%;margin:14px auto 0}
+.row3 button{padding:14px 0;font-size:17px;color:var(--dim)}
+#call{color:var(--fg)!important;border:1px solid var(--fg)!important;border-radius:14px}
+
+/* editor */
+#rows{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch}
+.r{display:grid;grid-template-columns:1fr 1.3fr auto auto auto;gap:6px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.r input{background:var(--panel);border:1px solid var(--line);color:var(--fg);border-radius:8px;padding:9px 8px;font-size:15px;min-width:0}
+.r button{width:30px;height:36px;color:var(--dim);font-size:17px}
+.help{color:var(--dim);font-size:13px;line-height:1.5;margin:14px 0}
+.help code{color:var(--fg)}
+.foot{display:flex;gap:10px}
+.foot button{flex:1;padding:13px 0;border:1px solid var(--line);border-radius:12px;font-size:16px}
+.foot .main{border-color:var(--fg)}
+</style>
+</head>
+<body>
+  <div id="time">--:--</div>
+  <div id="date"></div>
+  <ul id="list"></ul>
+  <div id="hint"></div>
+
+  <section class="sheet" id="dialer">
+    <div class="bar"><button data-close>voltar</button><span class="t">discar</span><span></span></div>
+    <div id="num"></div>
+    <div id="pad"></div>
+    <div class="row3"><button id="sms">mensagem</button><button id="call">ligar</button><button id="del">apagar</button></div>
+  </section>
+
+  <section class="sheet" id="editor">
+    <div class="bar"><button data-close>cancelar</button><span class="t">editar</span><button id="theme"></button></div>
+    <div id="rows"></div>
+    <p class="help">
+      <b>nome</b>: o texto que aparece.<br>
+      <b>destino</b>: o nome de um atalho do app Atalhos (ex.: <code>Câmera</code>),
+      ou um link como <code>sms:</code>, <code>tel:+5511999999999</code>, <code>maps://</code>.
+      Use <code>#discar</code> para o teclado de discagem.
+    </p>
+    <div class="foot"><button id="add">+ adicionar</button><button id="save" class="main">salvar</button></div>
+  </section>
+
+<script>
+const KEY = 'dumb.v1';
+const DEFAULTS = {
+  theme: 'dark', seen: false,
+  items: [
+    { name: 'ligar',     to: '#discar' },
+    { name: 'mensagens', to: 'sms:' },
+    { name: 'câmera',    to: 'Câmera' },
+    { name: 'mapas',     to: 'maps://' },
+    { name: 'notas',     to: 'mobilenotes://' }
+  ]
+};
+let state;
+try { state = Object.assign({}, DEFAULTS, JSON.parse(localStorage.getItem(KEY)) || {}); }
+catch { state = structuredClone(DEFAULTS); }
+const save = () => localStorage.setItem(KEY, JSON.stringify(state));
+const $ = s => document.querySelector(s);
+
+/* tema */
+function applyTheme() {
+  document.documentElement.classList.toggle('light', state.theme === 'light');
+  $('meta[name=theme-color]').content = state.theme === 'light' ? '#f2f2f0' : '#000000';
+  $('#theme').textContent = state.theme === 'light' ? 'escuro' : 'claro';
+}
+
+/* relógio */
+const fDate = new Intl.DateTimeFormat('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
+function tick() {
+  const d = new Date();
+  $('#time').textContent = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+  $('#date').textContent = fDate.format(d).toLowerCase();
+  setTimeout(tick, 1000 - d.getMilliseconds() + 5);
+}
+
+/* abrir destino */
+function go(to) {
+  to = (to || '').trim();
+  if (!to) return;
+  if (to === '#discar') return openSheet('dialer');
+  const url = /^[a-z][a-z0-9+.-]*:/i.test(to) ? to
+            : 'shortcuts://run-shortcut?name=' + encodeURIComponent(to);
+  location.href = url;
+}
+
+/* lista */
+function render() {
+  const ul = $('#list'); ul.innerHTML = '';
+  for (const it of state.items) {
+    const li = document.createElement('li'), b = document.createElement('button');
+    b.textContent = it.name; b.onclick = () => go(it.to);
+    li.appendChild(b); ul.appendChild(li);
+  }
+  $('#hint').textContent = state.seen ? '' : 'segure o relógio para editar';
+}
+
+/* folhas */
+function openSheet(id) { $('#' + id).classList.add('open'); }
+function closeSheets() { document.querySelectorAll('.sheet').forEach(s => s.classList.remove('open')); }
+document.querySelectorAll('[data-close]').forEach(b => b.onclick = closeSheets);
+
+/* segurar o relógio = editar */
+let pressT;
+$('#time').addEventListener('pointerdown', () => { pressT = setTimeout(openEditor, 650); });
+['pointerup', 'pointerleave', 'pointercancel'].forEach(e => $('#time').addEventListener(e, () => clearTimeout(pressT)));
+$('#time').addEventListener('contextmenu', e => e.preventDefault());
+
+/* discador */
+let num = '';
+const showNum = () => $('#num').textContent = num;
+'123456789*0#'.split('').forEach(k => {
+  const b = document.createElement('button'); b.textContent = k;
+  b.onclick = () => { if (num.length < 20) { num += k; showNum(); } };
+  $('#pad').appendChild(b);
+});
+$('#del').onclick = () => { num = num.slice(0, -1); showNum(); };
+$('#call').onclick = () => { if (num) location.href = 'tel:' + num; };
+$('#sms').onclick = () => { location.href = 'sms:' + num; };
+
+/* editor */
+function row(it = { name: '', to: '' }) {
+  const r = document.createElement('div'); r.className = 'r';
+  r.innerHTML = '<input class="n" placeholder="nome"><input class="d" placeholder="destino" autocapitalize="off" autocorrect="off">' +
+                '<button class="up" aria-label="subir">↑</button><button class="dn" aria-label="descer">↓</button><button class="x" aria-label="remover">×</button>';
+  r.querySelector('.n').value = it.name; r.querySelector('.d').value = it.to;
+  r.querySelector('.up').onclick = () => r.previousElementSibling && r.parentNode.insertBefore(r, r.previousElementSibling);
+  r.querySelector('.dn').onclick = () => r.nextElementSibling && r.parentNode.insertBefore(r.nextElementSibling, r);
+  r.querySelector('.x').onclick = () => r.remove();
+  return r;
+}
+function openEditor() {
+  const rows = $('#rows'); rows.innerHTML = '';
+  state.items.forEach(it => rows.appendChild(row(it)));
+  openSheet('editor');
+}
+$('#add').onclick = () => { const r = row(); $('#rows').appendChild(r); r.querySelector('.n').focus(); };
+$('#theme').onclick = () => { state.theme = state.theme === 'light' ? 'dark' : 'light'; applyTheme(); save(); };
+$('#save').onclick = () => {
+  state.items = [...document.querySelectorAll('#rows .r')]
+    .map(r => ({ name: r.querySelector('.n').value.trim(), to: r.querySelector('.d').value.trim() }))
+    .filter(it => it.name);
+  state.seen = true; save(); render(); closeSheets();
+};
+
+applyTheme(); render(); tick();
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+</script>
+</body>
+</html>
