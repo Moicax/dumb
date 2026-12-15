@@ -84,19 +84,35 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 <script>
 const KEY = 'dumb.v1';
 const DEFAULTS = {
-  theme: 'dark', seen: false,
+  theme: 'dark', seen: false, v: 2,
   items: [
     { name: 'ligar',     to: '#discar' },
     { name: 'mensagens', to: 'sms:' },
-    { name: 'câmera',    to: 'Câmera' },
-    { name: 'mapas',     to: 'maps://' },
+    { name: 'whatsapp',  to: 'whatsapp://' },
+    { name: 'mapas',     to: 'comgooglemaps://' },
+    { name: 'spotify',   to: 'spotify://' },
     { name: 'notas',     to: 'mobilenotes://' }
   ]
 };
-let state;
-try { state = Object.assign({}, DEFAULTS, JSON.parse(localStorage.getItem(KEY)) || {}); }
-catch { state = structuredClone(DEFAULTS); }
+let state, saved = null;
+try { saved = JSON.parse(localStorage.getItem(KEY)); } catch {}
+state = Object.assign(structuredClone(DEFAULTS), saved || {});
+if (saved) state.v = saved.v || 1;   // lista antiga: aplica as atualizações abaixo
 const save = () => localStorage.setItem(KEY, JSON.stringify(state));
+
+/* atualizações: acrescenta itens novos sem apagar o que a pessoa já editou */
+const MIGRATIONS = {
+  2: [ { name: 'whatsapp', to: 'whatsapp://' }, { name: 'spotify', to: 'spotify://' } ]
+};
+for (const [ver, add] of Object.entries(MIGRATIONS)) {
+  if ((state.v || 1) >= +ver) continue;
+  for (const it of add) {
+    const has = state.items.some(x => x.to.toLowerCase() === it.to || x.name.toLowerCase() === it.name);
+    if (!has) state.items.push({ ...it });
+  }
+  state.v = +ver;
+}
+save();
 const $ = s => document.querySelector(s);
 
 /* tema */
@@ -185,7 +201,12 @@ $('#save').onclick = () => {
 };
 
 applyTheme(); render(); tick();
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator) {
+  // quando sai uma versão nova, recarrega sozinho para mostrá-la
+  const hadController = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController) location.reload(); });
+  navigator.serviceWorker.register('sw.js').then(r => r.update()).catch(() => {});
+}
 </script>
 </body>
 </html>

@@ -1,10 +1,12 @@
 // Guarda o app no iPhone para funcionar offline.
 // Ao alterar qualquer arquivo, aumente a versão abaixo (dumb-v2, dumb-v3...).
-const VERSION = 'dumb-v1';
+const VERSION = 'dumb-v3';
 const ASSETS = ['./', 'index.html', 'manifest.webmanifest', 'icon-180.png', 'icon-512.png'];
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(VERSION).then(c => c.addAll(ASSETS)));
+  // cache: 'reload' busca sempre do servidor, nunca uma cópia velha do navegador
+  e.waitUntil(caches.open(VERSION).then(c =>
+    c.addAll(ASSETS.map(u => new Request(u, { cache: 'reload' })))));
   self.skipWaiting();
 });
 
